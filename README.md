@@ -10,7 +10,7 @@ entire specification.
 
 - [x] Accept TCP connections
 - [x] Parse request line
-- [ ] Parse headers
+- [x] Parse headers
 - [ ] Write valid responses
 - [ ] Request bodies (`Content-Length`)
 - [ ] Routing, 404/405/400
@@ -18,9 +18,10 @@ entire specification.
 - [ ] Keep-alive and timeouts
 - [ ] Tests (unit + integration)
 
-## Setup
+## Running the project
 
-Run `go run .`
+Run `go run .` to start the http server.
+Run `curl -v localhost:8080` to see verbose output and check if the http server responds.
 
 ## License
 

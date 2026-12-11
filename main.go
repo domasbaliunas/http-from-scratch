@@ -32,14 +32,36 @@ func main() {
 			break
 		}
 
-		requestLineParts := strings.Split(strings.Trim(requestLine, "\r\n"), " ")
-		method := requestLineParts[0]
-		uri := requestLineParts[1]
-		version := requestLineParts[2]
+		parts := strings.Split(strings.Trim(requestLine, "\r\n"), " ")
+		method := parts[0]
+		uri := parts[1]
+		version := parts[2]
 
-		fmt.Println(method, []byte(method))
-		fmt.Println(uri, []byte(uri))
-		fmt.Println(version, []byte(version))
+		fmt.Println(method, uri, version)
+		fmt.Println()
+
+		var headers map[string]string = make(map[string]string)
+
+		for {
+			fieldLine, err := reader.ReadString('\n')
+
+			if err != nil {
+				fmt.Println("Failed to read field line:", err)
+				break
+			}
+
+			if fieldLine == "\r\n" {
+				break
+			}
+
+			parts := strings.Split(strings.Trim(fieldLine, "\r\n"), ":")
+			fieldName := strings.Trim(parts[0], " \v")
+			fieldValue := strings.Trim(parts[1], " \v")
+
+			headers[fieldName] = fieldValue
+			fmt.Println(fieldName + ": " + fieldValue)
+		}
+
 		fmt.Println()
 
 		connection.Close()
