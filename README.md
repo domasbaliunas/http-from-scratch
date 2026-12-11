@@ -9,7 +9,7 @@ entire specification.
 ## Feature roadmap
 
 - [x] Accept TCP connections
-- [ ] Parse request line
+- [x] Parse request line
 - [ ] Parse headers
 - [ ] Write valid responses
 - [ ] Request bodies (`Content-Length`)
