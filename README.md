@@ -8,7 +8,7 @@ entire specification.
 
 ## Feature roadmap
 
-- [ ] Accept TCP connections
+- [x] Accept TCP connections
 - [ ] Parse request line
 - [ ] Parse headers
 - [ ] Write valid responses
