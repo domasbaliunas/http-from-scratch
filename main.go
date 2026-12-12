@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 )
@@ -30,6 +31,10 @@ func main() {
 		reader := bufio.NewReader(connection)
 
 		requestLine, err := ParseRequestLine(reader)
+
+		if err == io.EOF {
+			continue
+		}
 
 		if err != nil {
 			fmt.Println("Failed to read request line:", err)
@@ -59,6 +64,16 @@ func main() {
 		}
 
 		fmt.Println()
+
+		if requestLine.version == "HTTP/1.1" {
+			if requestLine.method == "GET" {
+				connection.Write([]byte("HTTP/1.1 200" + CRLF + CRLF))
+			} else {
+				connection.Write([]byte("HTTP/1.1 405" + CRLF + CRLF))
+			}
+		} else {
+			connection.Write([]byte("HTTP/1.1 505" + CRLF + CRLF))
+		}
 
 		connection.Close()
 	}
