@@ -11,9 +11,11 @@ entire specification.
 - [x] Accept TCP connections
 - [x] Parse request line
 - [x] Parse headers
-- [ ] Write valid responses
+- [ ] Write valid responses (status line, `Content-Length`, `Content-Type`)
 - [ ] Request bodies (`Content-Length`)
+- [ ] Reject oversized bodies (413)
 - [ ] Routing, 404/405/400
+- [ ] `Allow` header on 405
 - [ ] Concurrent connections
 - [ ] Keep-alive and timeouts
 - [ ] Tests (unit + integration)
