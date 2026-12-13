@@ -11,11 +11,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const OWS = " \t"
 const CRLF = "\r\n"
 const SERVE_DIR = "www"
+const READ_TIMEOUT = time.Second * 30
 
 func main() {
 	listener, err := net.Listen("tcp", ":8080")
@@ -30,107 +32,132 @@ func main() {
 
 		if err != nil {
 			fmt.Println("TCP connection failure:", err)
-			break
-		}
-
-		reader := bufio.NewReader(connection)
-
-		requestLine, err := ParseRequestLine(reader)
-
-		if err == io.EOF {
 			continue
 		}
 
-		if err != nil {
-			fmt.Println("Failed to read request line:", err)
+		if errors.Is(err, net.ErrClosed) {
 			break
 		}
 
-		fmt.Println(requestLine.method, requestLine.uri, requestLine.version)
-		fmt.Println()
-
-		var headers map[string]string = make(map[string]string)
-
-		for {
-			fieldName, fieldValue, done, err := ParseFieldLine(reader)
-
-			if err != nil {
-				fmt.Println("Failed to read field line:", err)
-				break
-			}
-
-			if done {
-				break
-			}
-
-			headers[fieldName] = fieldValue
-
-			fmt.Println(fieldName + ": " + fieldValue)
-		}
-
-		fmt.Println()
-
-		if requestLine.version == "HTTP/1.1" {
-			if requestLine.method == "GET" {
-				path := filepath.Join(SERVE_DIR, requestLine.uri)
-				stat, err := os.Stat(path)
-
-				if errors.Is(err, os.ErrNotExist) {
-					connection.Write([]byte("HTTP/1.1 404" + CRLF + CRLF))
-					connection.Close()
-					continue
-				} else if stat != nil && stat.IsDir() {
-					entries, err := os.ReadDir(path)
-
-					if err != nil {
-						connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
-						connection.Close()
-						continue
-					}
-
-					var sb strings.Builder
-
-					for i := range len(entries) {
-						sb.WriteString(entries[i].Name())
-
-						if entries[i].IsDir() {
-							sb.WriteString("/")
-						}
-
-						sb.WriteString("\n")
-					}
-
-					connection.Write([]byte("HTTP/1.1 200" + CRLF + CRLF + "Providing directory files\n\n" + sb.String()))
-					connection.Close()
-					continue
-				} else if err != nil {
-					connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
-					connection.Close()
-					continue
-				}
-
-				bytes, err := os.ReadFile(path)
-
-				if err != nil {
-					connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
-					connection.Close()
-					continue
-				}
-
-				mimeType := DetermineMimeType(filepath.Ext(path))
-				requestHeaders := []string{"Content-Type: " + mimeType + CRLF, "Content-Length: " + strconv.Itoa(len(bytes)) + CRLF}
-				connection.Write(append([]byte("HTTP/1.1 200"+CRLF+strings.Join(requestHeaders, "")+CRLF), bytes...))
-			} else {
-				connection.Write([]byte("HTTP/1.1 405" + CRLF + CRLF))
-			}
-		} else {
-			connection.Write([]byte("HTTP/1.1 505" + CRLF + CRLF))
-		}
-
-		connection.Close()
+		connection.SetReadDeadline(time.Now().Add(READ_TIMEOUT))
+		go HandleHttpRequest(connection)
 	}
 
 	listener.Close()
+	os.Exit(0)
+}
+
+func HandleHttpRequest(connection net.Conn) {
+	reader := bufio.NewReader(connection)
+	defer connection.Close()
+
+	requestLine, err := ParseRequestLine(reader)
+
+	if err == io.EOF {
+		return
+	}
+
+	if err != nil {
+		fmt.Println("Failed to read request line:", err)
+		return
+	}
+
+	fmt.Println(">", requestLine.method, requestLine.uri, requestLine.version)
+
+	var headers map[string]string = make(map[string]string)
+
+	for {
+		fieldName, fieldValue, done, err := ParseFieldLine(reader)
+
+		if err != nil {
+			fmt.Println("Failed to read field line:", err)
+			break
+		}
+
+		if done {
+			break
+		}
+
+		headers[fieldName] = fieldValue
+
+		fmt.Println(">", fieldName+": "+fieldValue)
+	}
+
+	fmt.Println()
+
+	if requestLine.version == "HTTP/1.1" {
+		if requestLine.method == "GET" {
+			path := filepath.Join(SERVE_DIR, requestLine.uri)
+			stat, err := os.Stat(path)
+
+			if errors.Is(err, os.ErrNotExist) {
+				connection.Write([]byte("HTTP/1.1 404" + CRLF + CRLF))
+				return
+			} else if stat != nil && stat.IsDir() {
+				entries, err := os.ReadDir(path)
+
+				if err != nil {
+					connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
+					return
+				}
+
+				var sb strings.Builder
+
+				for i := range len(entries) {
+					sb.WriteString(entries[i].Name())
+
+					if entries[i].IsDir() {
+						sb.WriteString("/")
+					}
+
+					sb.WriteString("\n")
+				}
+
+				connection.Write([]byte("HTTP/1.1 200" + CRLF + CRLF + "Providing directory files\n\n" + sb.String()))
+				return
+			} else if err != nil {
+				connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
+				return
+			}
+
+			bytes, err := os.ReadFile(path)
+
+			if err != nil {
+				connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
+				return
+			}
+
+			mimeType := DetermineMimeType(filepath.Ext(path))
+			requestHeaders := []string{"Content-Type: " + mimeType, "Content-Length: " + strconv.Itoa(len(bytes))}
+
+			var sb strings.Builder
+
+			sb.WriteString("HTTP/1.1 200" + CRLF)
+
+			for i := range len(requestHeaders) {
+				sb.WriteString(requestHeaders[i])
+				sb.WriteString(CRLF)
+			}
+
+			parts := strings.Split(sb.String(), CRLF)
+			for _, p := range parts {
+				if p != "" {
+					fmt.Println("<", p)
+				}
+			}
+
+			fmt.Println("< [Response body]")
+			fmt.Println()
+
+			sb.WriteString(CRLF)
+			connection.Write(append([]byte(sb.String()), bytes...))
+
+		} else {
+			connection.Write([]byte("HTTP/1.1 405" + CRLF + CRLF))
+		}
+	} else {
+		connection.Write([]byte("HTTP/1.1 505" + CRLF + CRLF))
+	}
 }
 
 type RequestLine struct {
