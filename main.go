@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -115,7 +117,9 @@ func main() {
 					continue
 				}
 
-				connection.Write(append([]byte("HTTP/1.1 200"+CRLF+CRLF), bytes...))
+				mimeType := DetermineMimeType(filepath.Ext(path))
+				requestHeaders := []string{"Content-Type: " + mimeType + CRLF, "Content-Length: " + strconv.Itoa(len(bytes)) + CRLF}
+				connection.Write(append([]byte("HTTP/1.1 200"+CRLF+strings.Join(requestHeaders, "")+CRLF), bytes...))
 			} else {
 				connection.Write([]byte("HTTP/1.1 405" + CRLF + CRLF))
 			}
@@ -174,4 +178,13 @@ func ParseFieldLine(reader *bufio.Reader) (name, value string, done bool, err er
 	}
 
 	return strings.ToLower(name), strings.Trim(value, OWS), false, nil
+}
+
+func DetermineMimeType(path string) string {
+	mime := mime.TypeByExtension(filepath.Ext(path))
+	if len(mime) != 0 {
+		return mime
+	} else {
+		return "application/octet-stream"
+	}
 }
