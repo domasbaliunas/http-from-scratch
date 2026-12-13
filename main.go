@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
 const OWS = " \t"
 const CRLF = "\r\n"
+const SERVE_DIR = "www"
 
 func main() {
 	listener, err := net.Listen("tcp", ":8080")
@@ -67,7 +70,52 @@ func main() {
 
 		if requestLine.version == "HTTP/1.1" {
 			if requestLine.method == "GET" {
-				connection.Write([]byte("HTTP/1.1 200" + CRLF + CRLF))
+				path := filepath.Join(SERVE_DIR, requestLine.uri)
+				stat, err := os.Stat(path)
+
+				if errors.Is(err, os.ErrNotExist) {
+					connection.Write([]byte("HTTP/1.1 404" + CRLF + CRLF))
+					connection.Close()
+					continue
+				} else if stat != nil && stat.IsDir() {
+					entries, err := os.ReadDir(path)
+
+					if err != nil {
+						connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
+						connection.Close()
+						continue
+					}
+
+					var sb strings.Builder
+
+					for i := range len(entries) {
+						sb.WriteString(entries[i].Name())
+
+						if entries[i].IsDir() {
+							sb.WriteString("/")
+						}
+
+						sb.WriteString("\n")
+					}
+
+					connection.Write([]byte("HTTP/1.1 200" + CRLF + CRLF + "Providing directory files\n\n" + sb.String()))
+					connection.Close()
+					continue
+				} else if err != nil {
+					connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
+					connection.Close()
+					continue
+				}
+
+				bytes, err := os.ReadFile(path)
+
+				if err != nil {
+					connection.Write([]byte("HTTP/1.1 500" + CRLF + CRLF))
+					connection.Close()
+					continue
+				}
+
+				connection.Write(append([]byte("HTTP/1.1 200"+CRLF+CRLF), bytes...))
 			} else {
 				connection.Write([]byte("HTTP/1.1 405" + CRLF + CRLF))
 			}
